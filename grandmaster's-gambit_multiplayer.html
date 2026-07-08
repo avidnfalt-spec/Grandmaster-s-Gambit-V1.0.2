@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grandmaster's Gambit Online</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <style>
+        :root { --bg: #1e272e; --panel: #2f3640; --accent: #f0932b; --text: #dcdde1; --danger: #eb4d4b; --success: #4cd137; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; overflow-y: auto; height: 100%; }
+        #main-wrapper { display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding-bottom: 40px; }
+        #game-container { width: 100%; max-width: 460px; padding: 10px; text-align: center; box-sizing: border-box; }
+        .stats-bar { display: flex; justify-content: space-between; background: var(--panel); padding: 8px 15px; border-radius: 6px; margin-bottom: 10px; font-size: 0.9rem; }
+        #move-display { background: var(--panel); padding: 10px; border-radius: 6px; margin-bottom: 10px; font-weight: bold; min-height: 20px;}
+        #board { width: 100%; border-radius: 6px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        
+        /* Menu System */
+        #menu-btn { position: fixed; left: 10px; top: 10px; width: 40px; height: 40px; border-radius: 10px; background: var(--panel); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; z-index: 2000; }
+        #side-menu { position: fixed; top: 0; left: 0; height: 100%; width: min(85vw, 320px); background: var(--panel); padding: 20px; transform: translateX(-100%); transition: 0.3s; z-index: 2500; overflow-y: auto; display: flex; flex-direction: column; box-sizing: border-box;}
+        #side-menu.open { transform: translateX(0); }
+        #menu-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; z-index: 2400; }
+        
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 6px; background: var(--accent); color: white; font-weight: bold; cursor: pointer; margin-top: 8px; flex-shrink: 0; }
+        .btn-resume { background: var(--success); }
+        .btn-red { background: var(--danger); }
+        .menu-input { width: 100%; padding: 10px; margin: 5px 0 8px; border-radius: 6px; background: #3d4652; color: white; border: none; box-sizing: border-box; }
+        
+        /* Side Selection Toggle */
+        .side-toggle { display: flex; gap: 5px; margin-bottom: 12px; }
+        .side-btn { flex: 1; padding: 8px; border-radius: 6px; border: 2px solid #3d4652; background: transparent; color: white; cursor: pointer; font-size: 0.8rem; }
+        .side-btn.active { border-color: var(--accent); background: rgba(240, 147, 43, 0.2); }
+
+        .log-container { background: #1e272e; border-radius: 6px; margin-top: 15px; padding: 10px; display: flex; flex-direction: column; }
+        #history-list { font-size: 0.8rem; max-height: 120px; overflow-y: auto; text-align: left; }
+        .history-item { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #333; }
+        .win { color: var(--success); }
+        .loss { color: var(--danger); }
+        
+        /* Chat Tab Styling */
+        .chat-tabs { display: flex; gap: 2px; background: #151a1e; padding: 2px; border-radius: 4px 4px 0 0; }
+        .chat-tab { flex: 1; padding: 6px; font-size: 0.75rem; border: none; background: transparent; color: #8a8e94; cursor: pointer; text-align: center; }
+        .chat-tab.active { background: #2f3640; color: var(--accent); font-weight: bold; border-radius: 4px 4px 0 0; }
+        .chat-panel { display: none; flex-grow: 1; overflow-y: auto; font-size: 0.85rem; margin: 10px 0; text-align: left; max-height: 150px; min-height: 120px; }
+        .chat-panel.active { display: block; }
+        .chat-input-row { display: flex; gap: 5px; margin-top: 5px; }
+        #chatInput { background: #3d4652; border: none; border-radius: 4px; color: white; padding: 5px; flex-grow: 1; }
+        
+        #footer { margin-top: 20px; font-size: 0.85rem; opacity: 0.85; text-align: center; width: 100%; }
+        #footer a { color: var(--accent); text-decoration: none; font-weight: bold; }
+        #modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 3000; }
+        .modal-content { background: var(--panel); padding: 30px; border-radius: 15px; text-align: center; border: 2px solid var(--accent); width: min(90vw, 340px); box-sizing: border-box; }
+        .highlight-selected { box-shadow: inset 0 0 0 5px var(--accent) !important; }
+        .highlight-hint { background: rgba(240, 147, 43, 0.4) !important; }
+        .owner-tag { color: #eb4d4b; font-weight: bold; background: rgba(235, 77, 75, 0.15); padding: 1px 4px; border-radius: 3px; font-size: 0.75rem; margin-right: 4px; border: 1px solid rgba(235, 77, 75, 0.3); }
+    </style>
+</head>
+<body>
+    <div id="menu-btn" onclick="toggleMenu()">☰</div>
+    <div id="menu-overlay" onclick="toggleMenu()"></div>
+
+    <div id="side-menu">
+        <h3>Menu</h3>
+        <button class="btn btn-resume" onclick="toggleMenu()">▶ Resume Match</button>
+        
+        <!-- Account Status Container -->
+        <div id="account-status-block" style="margin-top: 15px; background: #1e272e; padding: 10px; border-radius: 6px; font-size: 0.85rem;">
+            <div id="account-info-ui">Checking login profile...</div>
+            <button class="btn" id="auth-trigger-btn" onclick="openAuthModal()" style="padding:6px; font-size:0.8rem; margin-top:5px;">Sign In / Register</button>
+        </div>
+
+        <label style="font-size:0.8rem; margin-top:15px;">Game Mode</label>
+        <div class="side-toggle">
+            <button id="mode-ai" class="side-btn active" onclick="setGameMode('ai')">vs AI</button>
+            <button id="mode-human" class="side-btn" onclick="setGameMode('human')">vs Human</button>
+        </div>
+
+        <div id="ai-difficulty-section" style="margin-bottom: 10px;">
+            <label style="font-size:0.8rem;">AI Difficulty</label>
+            <div class="side-toggle">
+                <button id="ai-diff-beginner" class="side-btn active" onclick="setAiDifficulty('beginner')">Beginner</button>
+                <button id="ai-diff-advanced" class="side-btn" onclick="setAiDifficulty('advanced')">Advanced</button>
+            </div>
+        </div>
+
+        <div id="party-section" style="display: none; margin-bottom: 10px;">
+            <label style="font-size:0.8rem;">Party Room ID</label>
+            <div class="chat-input-row" style="margin-bottom: 8px;">
+                <input id="roomInput" class="menu-input" style="margin: 0;" placeholder="Enter Room ID">
+                <button class="btn" onclick="joinPartyRoom()" style="margin: 0; width: auto; padding: 0 15px;">Join</button>
+            </div>
+            
+            <label style="font-size:0.8rem;">Host Preferred Color Side</label>
+            <div class="side-toggle">
+                <button id="host-side-w" class="side-btn active" onclick="setHostPreferredSide('w')">White</button>
+                <button id="host-side-b" class="side-btn" onclick="setHostPreferredSide('b')">Black</button>
+            </div>
+        </div>
+
+        <label style="font-size:0.8rem;">Play As (AI Mode)</label>
+        <div class="side-toggle">
+            <button id="pick-white" class="side-btn active" onclick="setPlayerSide('w')">White</button>
+            <button id="pick-black" class="side-btn" onclick="setPlayerSide('b')">Black</button>
+        </div>
+
+        <button class="btn" onclick="startNewGame()">Start Match</button>
+        <div class="log-container"><strong style="font-size: 0.9rem; color: var(--accent);">Match History</strong><div id="history-list"></div></div>
+        
+        <!-- Segmented Chat Compartments -->
+        <div class="log-container" style="padding: 5px 5px 10px 5px;">
+            <div class="chat-tabs">
+                <button id="tab-global" class="chat-tab active" onclick="switchChatTab('global')">Global</button>
+                <button id="tab-lobby" class="chat-tab" onclick="switchChatTab('lobby')">Lobby</button>
+                <button id="tab-system" class="chat-tab" onclick="switchChatTab('system')">System</button>
+            </div>
+            <div id="panel-global" class="chat-panel active"></div>
+            <div id="panel-lobby" class="chat-panel"></div>
+            <div id="panel-system" class="chat-panel"></div>
+            
+            <div class="chat-input-row" id="chat-entry-box">
+                <input type="text" id="chatInput" placeholder="Message..." onkeydown="if(event.key === 'Enter') sendChat()">
+                <button onclick="sendChat()" style="background:var(--accent); border:none; border-radius:4px; color:white; padding:0 12px; cursor:pointer;">Go</button>
+            </div>
+        </div>
+        
+        <button class="btn btn-red" onclick="humanResign()" style="margin-top:10px">Resign</button>
+    </div>
+
+    <!-- Login/Registration Dialog Modal -->
+    <div id="auth-modal-overlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 3500;">
+        <div class="modal-content">
+            <h3 id="auth-modal-title" style="margin-top:0;">Account System</h3>
+            <input type="text" id="authUsername" class="menu-input" placeholder="Username" maxlength="12">
+            <input type="password" id="authPassword" class="menu-input" placeholder="Password">
+            <button class="btn btn-resume" onclick="handleAuthAction('login')">Log In</button>
+            <button class="btn" onclick="handleAuthAction('register')" style="background:#3d4652;">Create Account</button>
+            <button class="btn btn-red" onclick="closeAuthModal()" style="padding:6px; margin-top:12px; font-size:0.8rem;">Cancel</button>
+        </div>
+    </div>
+
+    <div id="modal-overlay"><div class="modal-content"><h2 id="modal-title">Victory!</h2><div id="xp-gain-msg" style="color:var(--success); font-weight:bold; margin: 15px 0;">+100 XP</div><button class="btn" onclick="closeModal()">Close</button></div></div>
+
+    <div id="main-wrapper">
+        <div id="game-container">
+            <h1>Grandmaster's Gambit</h1>
+            <div class="stats-bar"><span id="display-name">Player</span><span>XP: <span id="xp-count">0</span></span></div>
+            <div id="move-display">Select a piece</div>
+            <div id="board"></div>
+            <div id="footer">Make sure you support your game creators! ❤️<br><a href="https://avid-nf.itch.io" target="_blank">avid-nf.itch.io</a></div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    
+    <script>
+        let board, game = new Chess(), selectedSquare = null, isLocked = false, playerSide = 'w';
+        let gameMode = 'ai'; 
+        let aiDifficulty = 'beginner';
+        let currentRoom = null;
+        let hostPreferredSide = 'w';
+        let activeChatTab = 'global';
+        
+        let stats = JSON.parse(localStorage.getItem("gg_master_save_v2")) || { name: "Player", xp: 0, history: [], token: null, loggedIn: false };
+
+        const socket = io();
+
+        function setPlayerSide(side) {
+            if (gameMode === 'human') return; 
+            playerSide = side;
+            $('#pick-white, #pick-black').removeClass('active');
+            $(`#pick-${side === 'w' ? 'white' : 'black'}`).addClass('active');
+        }
+
+        function setGameMode(mode) {
+            gameMode = mode;
+            $('#mode-ai, #mode-human').removeClass('active');
+            $(`#mode-${mode}`).addClass('active');
+            if (mode === 'human') {
+                $('#party-section').slideDown(200);
+                $('#ai-difficulty-section').slideUp(200);
+                $('#pick-white, #pick-black').attr('disabled', true).css('opacity', 0.5);
+            } else {
+                $('#party-section').slideUp(200);
+                $('#ai-difficulty-section').slideDown(200);
+                $('#pick-white, #pick-black').attr('disabled', false).css('opacity', 1);
+                setPlayerSide(playerSide);
+            }
+        }
+
+        function setAiDifficulty(diff) {
+            aiDifficulty = diff;
+            $('#ai-diff-beginner, #ai-diff-advanced').removeClass('active');
+            $(`#ai-diff-${diff}`).addClass('active');
+        }
+
+        function setHostPreferredSide(side) {
+            hostPreferredSide = side;
+            $('#host-side-w, #host-side-b').removeClass('active');
+            $(`#host-side-${side}`).addClass('active');
+        }
+
+        function switchChatTab(tab) {
+            activeChatTab = tab;
+            $('.chat-tab').removeClass('active');
+            $('.chat-panel').removeClass('active');
+            $(`#tab-${tab}`).addClass('active');
+            $(`#panel-${tab}`).addClass('active');
+            if(tab === 'system') {
+                $('#chat-entry-box').css('visibility', 'hidden');
+            } else {
+                $('#chat-entry-box').css('visibility', 'visible');
+            }
+        }
+
+        // Filter links and repetitive text loops
+        function filterContent(text) {
+            let cleared = text.replace(/(https?:\/\/[^\s]+|www\.[^\s]+|\b[a-z0-9]+\.[a-z]{2,}\b)/gi, "[link censored]");
+            if(/(.)\1{5,}/gi.test(cleared) || /(\b\w+\b)(?:\s+\1){3,}/gi.test(cleared)) {
+                cleared = "[spam censored]";
+            }
+            return cleared;
+        }
+
+        function openAuthModal() { $('#auth-modal-overlay').css('display', 'flex'); }
+        function closeAuthModal() { $('#auth-modal-overlay').css('display', 'none'); }
+
+        function handleAuthAction(actionType) {
+            const user = $('#authUsername').val().trim();
+            const pass = $('#authPassword').val().trim();
+            if(!user || !pass) return alert("Fill out credentials!");
+            
+            socket.emit("accountAuth", { type: actionType, username: user, password: pass, currentXp: stats.xp, currentHistory: stats.history });
+        }
+
+        function joinPartyRoom() {
+            const roomId = $('#roomInput').val().trim();
+            if (!roomId) return alert("Please enter a valid Party Room ID!");
+            currentRoom = roomId;
+            socket.emit("joinRoom", { roomId: roomId, name: stats.name, preferredSide: hostPreferredSide });
+            toggleMenu();
+        }
+
+        function updateUI() {
+            $("#xp-count").text(stats.xp); 
+            $("#display-name").text(stats.name);
+            
+            if(stats.loggedIn) {
+                $("#account-info-ui").html(`Logged in as: <b>${stats.name}</b>`);
+                $("#auth-trigger-btn").text("Switch Account");
+            } else {
+                $("#account-info-ui").html(`Playing Guest: <b>${stats.name}</b>`);
+                $("#auth-trigger-btn").text("Link Cloud Account");
+            }
+
+            if (stats.history.length > 0) {
+                let html = stats.history.slice().reverse().map(item => `<div class="history-item"><span class="${item.result === 'Win' ? 'win' : 'loss'}">${item.result}</span><span>+${item.gain} XP</span><span style="opacity:0.5">${item.date}</span></div>`).join('');
+                $("#history-list").html(html);
+            }
+        }
+
+        function toggleMenu() { $("#side-menu").toggleClass("open"); $("#menu-overlay").fadeToggle(200); }
+        
+        function sendChat() { 
+            const t = $("#chatInput").val().trim(); 
+            if(!t) return; 
+            
+            if (activeChatTab === 'lobby' && gameMode === 'human' && currentRoom) {
+                socket.emit("roomChat", { roomId: currentRoom, message: t, sender: stats.name });
+            } else {
+                socket.emit("chatMessage", { message: t, sender: stats.name }); 
+            }
+            $("#chatInput").val(""); 
+        }
+        
+        function removeHighlights() { $('.square-55d63').removeClass('highlight-selected highlight-hint'); }
+
+        function highlightLegalMoves(square) {
+            removeHighlights(); $(`.square-${square}`).addClass('highlight-selected');
+            game.moves({ square: square, verbose: true }).forEach(m => $(`.square-${m.to}`).addClass('highlight-hint'));
+        }
+
+        function onSquareClick(square) {
+            if (isLocked || game.game_over() || game.turn() !== playerSide) return;
+            if (selectedSquare === null) {
+                if (game.get(square)?.color === playerSide) { selectedSquare = square; highlightLegalMoves(square); }
+                return;
+            }
+            const moveObj = { from: selectedSquare, to: square, promotion: 'q' };
+            const move = game.move(moveObj);
+            if (move) {
+                removeHighlights(); selectedSquare = null; board.position(game.fen());
+                $("#move-display").text("You: " + move.san);
+                
+                if (gameMode === 'human' && currentRoom) {
+                    socket.emit("playerMove", { roomId: currentRoom, move: moveObj });
+                }
+
+                if (!checkEnd() && gameMode === 'ai') { isLocked = true; setTimeout(aiMove, 600); }
+            } else {
+                if (game.get(square)?.color === playerSide) { selectedSquare = square; highlightLegalMoves(square); }
+                else { removeHighlights(); selectedSquare = null; }
+            }
+        }
+
+        // Simplified Advanced AI evaluation matrix weights
+        const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
+        function evaluateBoardPosition(fenState) {
+            let score = 0;
+            const tempGame = new Chess(fenState);
+            const squares = tempGame.SQUARES;
+            squares.forEach(sq => {
+                let piece = tempGame.get(sq);
+                if(piece) {
+                    let value = pieceValues[piece.type];
+                    score += (piece.color === 'b' ? value : -value);
+                }
+            });
+            return score;
+        }
+
+        function aiMove() {
+            if(game.game_over()) return;
+            const moves = game.moves({ verbose: true });
+            let targetedMove = moves[Math.floor(Math.random() * moves.length)];
+            
+            if(aiDifficulty === 'advanced') {
+                let premiumScore = game.turn() === 'b' ? -Infinity : Infinity;
+                moves.forEach(m => {
+                    game.move({ from: m.from, to: m.to, promotion: 'q' });
+                    let score = evaluateBoardPosition(game.fen());
+                    game.undo();
+                    if(game.turn() === 'b' && score > premiumScore) {
+                        premiumScore = score; targetedMove = m;
+                    } else if(game.turn() === 'w' && score < premiumScore) {
+                        premiumScore = score; targetedMove = m;
+                    }
+                });
+            }
+            
+            const resolvedMove = game.move({ from: targetedMove.from, to: targetedMove.to, promotion: 'q' });
+            board.position(game.fen());
+            $("#move-display").text("AI: " + resolvedMove.san);
+            isLocked = false; checkEnd();
+        }
+
+        function checkEnd() {
+            if (game.game_over()) {
+                let isWin = (game.in_checkmate() && game.turn() !== playerSide);
+                let xpGain = isWin ? 100 : 20;
+                stats.xp += xpGain; stats.history.push({ result: isWin ? "Win" : "Loss", gain: xpGain, date: new Date().toLocaleDateString() });
+                if(stats.history.length > 10) stats.history.shift();
+                
+                localStorage.setItem("gg_master_save_v2", JSON.stringify(stats));
+                if(stats.loggedIn) {
+                    socket.emit("syncSaveCloud", { username: stats.name, xp: stats.xp, history: stats.history });
+                }
+                
+                updateUI(); 
+                $("#modal-title").text(isWin ? "Victory!" : "Game Over"); $("#xp-gain-msg").text(`+${xpGain} XP`);
+                $("#modal-overlay").css("display", "flex").hide().fadeIn(300);
+                return true;
+            }
+            return false;
+        }
+
+        function closeModal() { $("#modal-overlay").fadeOut(200); startNewGame(); }
+        
+        function startNewGame() {
+            if (gameMode === 'human') {
+                if (!currentRoom) return alert("Join a party room first to play with humans!");
+                socket.emit("requestRestart", currentRoom);
+                return;
+            }
+            game.reset(); 
+            board.orientation(playerSide === 'w' ? 'white' : 'black');
+            board.start(); 
+            if($("#side-menu").hasClass("open")) toggleMenu();
+            isLocked = false;
+            $("#move-display").text("Game Started");
+            removeHighlights();
+            if (playerSide === 'b') { isLocked = true; setTimeout(aiMove, 600); }
+        }
+
+        function humanResign() { 
+            if(confirm("Resign?")) { 
+                if (gameMode === 'human' && currentRoom) {
+                    socket.emit("playerResign", currentRoom);
+                }
+                stats.history.push({ result: "Loss", gain: 0, date: new Date().toLocaleDateString() }); 
+                localStorage.setItem("gg_master_save_v2", JSON.stringify(stats));
+                if(stats.loggedIn) {
+                    socket.emit("syncSaveCloud", { username: stats.name, xp: stats.xp, history: stats.history });
+                }
+                updateUI(); 
+                closeModal(); 
+            } 
+        }
+
+        $(document).ready(function() {
+            board = ChessBoard('board', { draggable: false, position: 'start', pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png' });
+            updateUI();
+            socket.emit("setName", stats.name);
+        });
+        
+        $('#board').on('click', '.square-55d63', function() { onSquareClick($(this).attr('data-square')); });
+
+        function formatUserMessage(sender, rawMsg) {
+            let processed = filterContent(rawMsg);
+            let badge = (sender === "Avid_NF") ? `<span class="owner-tag">OWNER</span>` : "";
+            return `<div>${badge}<b>${sender}:</b> ${processed}</div>`;
+        }
+
+        /* Sync Pipelines */
+        socket.on("authResponse", data => {
+            if(data.success) {
+                stats.name = data.username;
+                stats.xp = data.xp;
+                stats.history = data.history;
+                stats.loggedIn = true;
+                localStorage.setItem("gg_master_save_v2", JSON.stringify(stats));
+                updateUI();
+                closeAuthModal();
+                alert(`Welcome ${data.username}! Profile synchronized.`);
+            } else {
+                alert("Authentication declined: " + data.message);
+            }
+        });
+
+        socket.on("chatMessage", data => {
+            let markup = formatUserMessage(data.sender, data.message);
+            $("#panel-global").append(markup);
+            $("#panel-global").scrollTop($("#panel-global")[0].scrollHeight);
+        });
+
+        socket.on("roomChatReceived", data => {
+            let markup = formatUserMessage(data.sender, data.message);
+            $("#panel-lobby").append(markup);
+            $("#panel-lobby").scrollTop($("#panel-lobby")[0].scrollHeight);
+        });
+
+        socket.on("systemMessage", msg => {
+            let cleanMsg = `<div><i style="color:orange;">${msg}</i></div>`;
+            $("#panel-system").append(cleanMsg);
+            $("#panel-system").scrollTop($("#panel-system")[0].scrollHeight);
+        });
+
+        socket.on("playerCount", count=>console.log("Global Lobby Players:",count));
+
+        socket.on("roomAssignedSide", assignedSide => {
+            playerSide = assignedSide;
+            board.orientation(playerSide === 'w' ? 'white' : 'black');
+            $("#move-display").text(`Joined Match! Side: ${playerSide === 'w' ? 'White' : 'Black'}.`);
+            game.reset();
+            board.start();
+        });
+
+        socket.on("opponentMove", moveObj => {
+            game.move(moveObj);
+            board.position(game.fen());
+            $("#move-display").text("Opponent made a move.");
+            checkEnd();
+        });
+
+        socket.on("syncRestart", () => {
+            game.reset();
+            board.start();
+            $("#move-display").text("Match restarted by party host!");
+        });
+
+        socket.on("opponentResigned", () => {
+            alert("Your opponent resigned! You win!");
+            let xpGain = 100;
+            stats.xp += xpGain; 
+            stats.history.push({ result: "Win", gain: xpGain, date: new Date().toLocaleDateString() });
+            localStorage.setItem("gg_master_save_v2", JSON.stringify(stats));
+            if(stats.loggedIn) {
+                socket.emit("syncSaveCloud", { username: stats.name, xp: stats.xp, history: stats.history });
+            }
+            updateUI();
+            game.reset();
+            board.start();
+        });
+    </script>
+</body>
+</html>

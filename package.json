@@ -1,0 +1,13 @@
+{
+  "name": "grandmasters-gambit",
+  "version": "1.0.0",
+  "description": "Chess multiplayer game backend",
+  "main": "Grandmasters-gambit.js",
+  "scripts": {
+    "start": "node Grandmasters-gambit.js"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  }
+}
